@@ -16,7 +16,9 @@ import { rt, type RtBlock } from './richtext'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const img = (f: string) => path.join(dirname, 'images', f)
-const ctx = { disableRevalidate: true }
+// A fresh object per call: storage hooks write flags into the context, and a shared one
+// made every upload after the first skip Vercel Blob.
+const ctx = () => ({ disableRevalidate: true })
 
 const solid = (label: string, url: string) => ({ label, url, style: 'solid' as const })
 const outline = (label: string, url: string) => ({ label, url, style: 'outline' as const })
@@ -63,11 +65,11 @@ const albums: { title: string; date: string; description?: string; photos: strin
 
 async function run() {
   const payload = await getPayload({ config })
-  const reset = process.argv.includes('--reset')
+  const reset = process.argv.includes('--reset') || process.env.SEED_RESET === 'true'
 
   if (reset) {
     for (const collection of ['pages', 'posts', 'events', 'gallery-albums', 'board-members', 'media'] as const) {
-      await payload.delete({ collection, where: { id: { exists: true } }, overrideAccess: true, context: ctx })
+      await payload.delete({ collection, where: { id: { exists: true } }, overrideAccess: true, context: ctx() })
     }
     payload.logger.info('Cleared existing content.')
   } else {
@@ -92,7 +94,7 @@ async function run() {
   const media = new Map<string, number>()
   const upload = async (file: string, alt: string) => {
     if (media.has(file)) return media.get(file)!
-    const doc = await payload.create({ collection: 'media', overrideAccess: true, data: { alt }, filePath: img(file), context: ctx })
+    const doc = await payload.create({ collection: 'media', overrideAccess: true, data: { alt }, filePath: img(file), context: ctx() })
     media.set(file, doc.id as number)
     return doc.id as number
   }
@@ -100,19 +102,19 @@ async function run() {
   for (const a of albums) {
     const ids: number[] = []
     for (const p of a.photos) ids.push(await upload(p, `${a.title}: SCC members and friends`))
-    await payload.create({ collection: 'gallery-albums', overrideAccess: true, context: ctx, data: { title: a.title, date: a.date, description: a.description, photos: ids } })
+    await payload.create({ collection: 'gallery-albums', overrideAccess: true, context: ctx(), data: { title: a.title, date: a.date, description: a.description, photos: ids } })
   }
 
   for (const [i, m] of board.entries()) {
     const photo = m.photo && fs.existsSync(img(m.photo)) ? await upload(m.photo, m.name) : undefined
-    await payload.create({ collection: 'board-members', overrideAccess: true, context: ctx, data: { name: m.name, position: m.position, bio: m.bio, photo, order: (i + 1) * 10 } })
+    await payload.create({ collection: 'board-members', overrideAccess: true, context: ctx(), data: { name: m.name, position: m.position, bio: m.bio, photo, order: (i + 1) * 10 } })
   }
 
   const homeMosaic = [await upload('gallery-NPH.jpg', 'SCC members at a community event'), await upload('site-Palagan.jpg', 'Performers on stage at a cultural celebration'), await upload('site-MChamps.jpg', 'SCC members and friends'), await upload('site-TCM.Yabon_.jpg', 'SCC members at a community gathering'), await upload('site-NPearson.jpg', 'SCC members at a street festival'), await upload('gallery-WilmotCH.jpg', 'SCC members at Willmot Community Hub')]
   const aboutImg = await upload('site-about-scc-new.jpg', 'Southern Communities Council members')
 
   const page = async (data: Record<string, unknown>) =>
-    payload.create({ collection: 'pages', overrideAccess: true, context: ctx, data: { _status: 'published', ...data } as never })
+    payload.create({ collection: 'pages', overrideAccess: true, context: ctx(), data: { _status: 'published', ...data } as never })
 
   const membershipCallout = {
     blockType: 'callout',
@@ -287,13 +289,13 @@ async function run() {
     { title: 'How art creates social change in 5 TED Talks', slug: 'how-art-creates-social-change-in-5-ted-talks' },
     { title: 'Imagine every girl had an education', slug: 'imagine-every-girl-had-an-education' },
   ]) {
-    await payload.create({ collection: 'posts', overrideAccess: true, context: ctx, draft: true, data: { ...p, publishedDate: '2024-11-09T00:00:00.000Z', excerpt: 'Draft copied from the old site. Replace this text before publishing.', _status: 'draft' } })
+    await payload.create({ collection: 'posts', overrideAccess: true, context: ctx(), draft: true, data: { ...p, publishedDate: '2024-11-09T00:00:00.000Z', excerpt: 'Draft copied from the old site. Replace this text before publishing.', _status: 'draft' } })
   }
 
   await payload.updateGlobal({
     slug: 'site-settings',
     overrideAccess: true,
-    context: ctx,
+    context: ctx(),
     data: {
       menu: [
         { label: 'Home', url: '/' },
