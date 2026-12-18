@@ -48,7 +48,12 @@ export default buildConfig({
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
   db: postgresAdapter({
-    pool: { connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL || '' },
+    pool: { connectionString: 
+        process.env.DATABASE_URL ||
+        process.env.POSTGRES_URL ||
+        // Vercel's Neon integration adds a prefix named after the store
+        process.env.SCC_WEBSITE_DB_DATABASE_URL ||
+        '' },
     // Tables are created from migrations in production; in development they follow the config.
     push: process.env.NODE_ENV !== 'production',
     migrationDir: path.resolve(dirname, 'migrations'),

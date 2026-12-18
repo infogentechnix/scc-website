@@ -50,7 +50,7 @@ and `npx payload migrate:create <name>` to add a database migration.
 
 1. Import this repository as a new Vercel project (framework: Next.js).
 2. Add a Postgres database (Neon from the Vercel Marketplace) and a Blob store to the project.
-   They set `DATABASE_URL`/`POSTGRES_URL` and `BLOB_READ_WRITE_TOKEN`.
+   They set `DATABASE_URL` (or `SCC_WEBSITE_DB_DATABASE_URL` with the store prefix) and `BLOB_READ_WRITE_TOKEN`.
 3. Add `PAYLOAD_SECRET` (a long random string) and `NEXT_PUBLIC_SERVER_URL` (the site's address).
 4. Deploy. The `vercel-build` script runs the database migrations, loads the old site's content
    if the database has no pages yet, then builds the site.
