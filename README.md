@@ -52,9 +52,9 @@ and `npx payload migrate:create <name>` to add a database migration.
 2. Add a Postgres database (Neon from the Vercel Marketplace) and a Blob store to the project.
    They set `DATABASE_URL`/`POSTGRES_URL` and `BLOB_READ_WRITE_TOKEN`.
 3. Add `PAYLOAD_SECRET` (a long random string) and `NEXT_PUBLIC_SERVER_URL` (the site's address).
-4. Deploy. The `vercel-build` script runs the database migrations, then builds the site.
-5. Load the content once, from your computer, against the production database:
-   `DATABASE_URL=… BLOB_READ_WRITE_TOKEN=… PAYLOAD_SECRET=… SEED_ADMIN_EMAIL=… SEED_ADMIN_PASSWORD=… NODE_ENV=production npm run seed`
+4. Deploy. The `vercel-build` script runs the database migrations, loads the old site's content
+   if the database has no pages yet, then builds the site.
+5. Open `/admin` on the new site. The first account created there becomes the admin.
 
 ## Still to do
 
