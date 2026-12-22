@@ -4,7 +4,7 @@ import type { Page, SiteSetting } from '@/payload-types'
 import { getClient, isDraft } from '@/lib/payload'
 import { asMedia, formatDate, mediaUrl } from '@/lib/media'
 import { DotBand } from './DotBand'
-import { ContactForm, DonationForm, MembershipForm } from './Forms'
+import { ContactForm, DonationForm, MembershipForm, type MembershipLevel } from './Forms'
 import { Hero3DScene } from './Hero3D'
 import { Icon } from './Icon'
 
@@ -184,6 +184,8 @@ async function EventsList({ b }: { b: B<'eventsList'> }) {
     limit: b.limit || 6,
     depth: 1,
     draft,
+    // Visitors see published events only; previews show drafts too.
+    overrideAccess: draft,
   })
   return (
     <section>
@@ -213,7 +215,9 @@ async function EventsList({ b }: { b: B<'eventsList'> }) {
 
 async function NewsList({ b }: { b: B<'newsList'> }) {
   const payload = await getClient()
-  const { docs } = await payload.find({ collection: 'posts', sort: '-publishedDate', limit: b.limit || 6, depth: 1, draft: await isDraft() })
+  const draft = await isDraft()
+  // Visitors see published posts only; previews show drafts too.
+  const { docs } = await payload.find({ collection: 'posts', sort: '-publishedDate', limit: b.limit || 6, depth: 1, draft, overrideAccess: draft })
   return (
     <section>
       <div className="wrap">
@@ -381,8 +385,19 @@ function Bank({ settings }: { settings: SiteSetting }) {
   )
 }
 
+// The fees from the old sccnsw.org.au membership page, used until an admin sets them in Site settings.
+const defaultLevels: MembershipLevel[] = [
+  { name: 'Full', fee: '$10 a year', description: 'Full membership.' },
+  { name: 'Student/Retired', fee: '$5 a year', description: 'For full-time students and retired members.' },
+  { name: 'Associate', fee: '$10 a year', description: 'For people who share SCC’s objectives but cannot become full members. Associates cannot vote, hold office or chair committees.' },
+  { name: 'Organisational', fee: '$30 a year', description: 'For organisations in the nonprofit sector. Membership can be transferred to replacement staff.' },
+]
+
 function FormSection({ b, settings }: { b: B<'form'>; settings: SiteSetting }) {
-  const Form = b.form === 'membership' ? MembershipForm : b.form === 'donation' ? DonationForm : ContactForm
+  const levels = settings.membershipLevels?.length
+    ? settings.membershipLevels.map((l) => ({ name: l.name, fee: l.fee, description: l.description }))
+    : defaultLevels
+  const Form = b.form === 'membership' ? () => <MembershipForm levels={levels} /> : b.form === 'donation' ? DonationForm : ContactForm
   return (
     <section>
       <div className="wrap narrow">

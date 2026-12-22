@@ -1,5 +1,7 @@
 'use server'
 
+import { randomUUID } from 'crypto'
+import { headers } from 'next/headers'
 import { getClient, getSettings } from '@/lib/payload'
 
 export type FormState = { ok: boolean; message: string } | null
@@ -22,7 +24,9 @@ async function saveReceipt(fd: FormData, who: string) {
     file: {
       data: Buffer.from(await file.arrayBuffer()),
       mimetype: file.type,
-      name: `${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`,
+      // Photo storage serves files from public links, so a receipt gets a random,
+      // unguessable name instead of the sender's own file name.
+      name: `receipt-${randomUUID()}${extensionFor(file)}`,
       size: file.size,
     },
   })
@@ -40,10 +44,39 @@ async function notify(subject: string, lines: string[]) {
   }
 }
 
+const extensionFor = (file: File) => {
+  if (file.type === 'application/pdf') return '.pdf'
+  const ext = /\.(jpe?g|png|gif|webp|heic|heif)$/i.exec(file.name)?.[1]
+  return ext ? `.${ext.toLowerCase()}` : ''
+}
+
+/**
+ * Cloudflare Turnstile check. It only runs once TURNSTILE_SECRET_KEY and
+ * NEXT_PUBLIC_TURNSTILE_SITE_KEY are set in Vercel; until then the hidden field below is the only check.
+ */
+async function passesTurnstile(fd: FormData) {
+  const secret = process.env.TURNSTILE_SECRET_KEY
+  if (!secret) return true
+  const token = str(fd, 'cf-turnstile-response', 4000)
+  if (!token) return false
+  try {
+    const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim()
+    const body = new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) })
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body })
+    const data = (await res.json()) as { success?: boolean }
+    return Boolean(data.success)
+  } catch (e) {
+    console.error('Turnstile check failed', e)
+    return false
+  }
+}
+
 const isSpam = (fd: FormData) => str(fd, 'website') !== '' // hidden field people never fill in
+const notHuman: FormState = { ok: false, message: 'Please complete the "verify you are human" check and try again.' }
 
 export async function submitContact(_: FormState, fd: FormData): Promise<FormState> {
   if (isSpam(fd)) return { ok: true, message: 'Thank you, your message has been sent.' }
+  if (!(await passesTurnstile(fd))) return notHuman
   const name = str(fd, 'name', 120), email = str(fd, 'email', 200), message = str(fd, 'message', 5000)
   if (!name || !validEmail(email) || !message) return { ok: false, message: 'Please fill in your name, a valid email and a message.' }
   const payload = await getClient()
@@ -58,6 +91,7 @@ export async function submitContact(_: FormState, fd: FormData): Promise<FormSta
 
 export async function submitDonation(_: FormState, fd: FormData): Promise<FormState> {
   if (isSpam(fd)) return { ok: true, message: 'Thank you for your donation.' }
+  if (!(await passesTurnstile(fd))) return notHuman
   const name = str(fd, 'name', 120), email = str(fd, 'email', 200)
   if (!name || !validEmail(email)) return { ok: false, message: 'Please fill in your name and a valid email.' }
   try {
@@ -77,6 +111,7 @@ export async function submitDonation(_: FormState, fd: FormData): Promise<FormSt
 
 export async function submitMembership(_: FormState, fd: FormData): Promise<FormState> {
   if (isSpam(fd)) return { ok: true, message: 'Thank you, your application has been received.' }
+  if (!(await passesTurnstile(fd))) return notHuman
   const fullName = str(fd, 'fullName', 160), email = str(fd, 'email', 200)
   if (!fullName || !validEmail(email)) return { ok: false, message: 'Please fill in your full name and a valid email.' }
   try {

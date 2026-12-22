@@ -12,9 +12,11 @@ type Props = { params: Promise<{ slug: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const page = await getPageBySlug(slug)
-  if (page) return { title: page.meta?.title || page.title, description: page.meta?.description || page.header?.intro || undefined }
+  const alternates = { canonical: `/${slug}` }
+  const fallback = 'The Southern Communities Council is an advocacy, networking and support platform for people and communities from the Global South in New South Wales.'
+  if (page) return { title: page.meta?.title || page.title, description: page.meta?.description || page.header?.intro || fallback, alternates }
   const post = await getPostBySlug(slug)
-  if (post) return { title: post.title, description: post.excerpt || undefined }
+  if (post) return { title: post.title, description: post.excerpt || fallback, alternates, openGraph: { type: 'article' } }
   return {}
 }
 

@@ -17,7 +17,7 @@ const getEvent = async (slug: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = await getEvent((await params).slug)
-  return e ? { title: e.title, description: e.summary || undefined } : {}
+  return e ? { title: e.title, description: e.summary || undefined, alternates: { canonical: `/event/${e.slug}` } } : {}
 }
 
 export default async function EventPage({ params }: Props) {

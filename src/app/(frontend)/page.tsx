@@ -7,7 +7,11 @@ export const revalidate = 300
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPageBySlug('home')
-  return { title: { absolute: page?.meta?.title || 'Southern Communities Council (SCC)' }, description: page?.meta?.description || undefined }
+  return {
+    title: { absolute: page?.meta?.title || 'Southern Communities Council (SCC)' },
+    description: page?.meta?.description || undefined,
+    alternates: { canonical: '/' },
+  }
 }
 
 export default async function Home() {

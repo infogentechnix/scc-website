@@ -411,6 +411,7 @@ export interface Media {
   id: number;
   alt: string;
   caption?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -627,6 +628,7 @@ export interface MembershipApplication {
 export interface Receipt {
   id: number;
   uploadedBy?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -1109,6 +1111,7 @@ export interface BoardMembersSelect<T extends boolean = true> {
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   caption?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -1223,6 +1226,7 @@ export interface DonationsSelect<T extends boolean = true> {
  */
 export interface ReceiptsSelect<T extends boolean = true> {
   uploadedBy?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -1350,6 +1354,17 @@ export interface SiteSetting {
     accountNumber?: string | null;
   };
   /**
+   * Shown on the membership form. Leave empty to show the standard four types and fees.
+   */
+  membershipLevels?:
+    | {
+        name: string;
+        fee: string;
+        description?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
    * Needs email sending to be set up. Submissions are always saved here too.
    */
   notifyEmail?: string | null;
@@ -1428,6 +1443,14 @@ export interface SiteSettingsSelect<T extends boolean = true> {
         accountName?: T;
         bsb?: T;
         accountNumber?: T;
+      };
+  membershipLevels?:
+    | T
+    | {
+        name?: T;
+        fee?: T;
+        description?: T;
+        id?: T;
       };
   notifyEmail?: T;
   tagline?: T;

@@ -16,7 +16,7 @@ const getAlbum = async (slug: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await getAlbum((await params).slug)
-  return a ? { title: `${a.title} · Gallery`, description: a.description || undefined } : {}
+  return a ? { title: `${a.title} · Gallery`, description: a.description || undefined, alternates: { canonical: `/our-gallery/${a.slug}` } } : {}
 }
 
 export default async function AlbumPage({ params }: Props) {

@@ -5,6 +5,51 @@ import { submitContact, submitDonation, submitMembership, type FormState } from 
 
 type Action = (s: FormState, fd: FormData) => Promise<FormState>
 
+type TurnstileApi = { render: (el: HTMLElement, opts: { sitekey: string; theme?: string }) => string; reset: (id?: string) => void }
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi
+  }
+}
+
+const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+let turnstileScript: Promise<void> | null = null
+const loadTurnstile = () => {
+  turnstileScript ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    s.async = true
+    s.onload = () => resolve()
+    s.onerror = () => reject(new Error('Turnstile did not load'))
+    document.head.appendChild(s)
+  })
+  return turnstileScript
+}
+
+/** Cloudflare's "verify you are human" box. Shows only once a site key is set in Vercel. */
+function Turnstile({ resetKey }: { resetKey: unknown }) {
+  const box = useRef<HTMLDivElement>(null)
+  const id = useRef<string | null>(null)
+  useEffect(() => {
+    if (!turnstileSiteKey || !box.current || id.current) return
+    let cancelled = false
+    loadTurnstile()
+      .then(() => {
+        if (!cancelled && box.current && window.turnstile && !id.current)
+          id.current = window.turnstile.render(box.current, { sitekey: turnstileSiteKey, theme: 'dark' })
+      })
+      .catch((e) => console.error(e))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  useEffect(() => {
+    if (id.current && resetKey) window.turnstile?.reset(id.current)
+  }, [resetKey])
+  if (!turnstileSiteKey) return null
+  return <div className="turnstile wide" ref={box} />
+}
+
 function Shell({ action, children, submit }: { action: Action; children: React.ReactNode; submit: string }) {
   const [state, formAction, pending] = useActionState(action, null)
   const ref = useRef<HTMLFormElement>(null)
@@ -20,6 +65,7 @@ function Shell({ action, children, submit }: { action: Action; children: React.R
         </label>
       </div>
       {children}
+      <Turnstile resetKey={state} />
       <div className="form-foot">
         <button className="btn solid" type="submit" disabled={pending}>
           {pending ? 'Sending…' : submit}
@@ -93,7 +139,9 @@ export function DonationForm() {
   )
 }
 
-export function MembershipForm() {
+export type MembershipLevel = { name: string; fee: string; description?: string | null }
+
+export function MembershipForm({ levels }: { levels: MembershipLevel[] }) {
   return (
     <Shell action={submitMembership} submit="Submit application">
       <div className="grid2">
@@ -110,7 +158,20 @@ export function MembershipForm() {
         <F label="Mobile phone" name="mobilePhone" type="tel" />
         <F label="Email" name="email" type="email" required autoComplete="email" />
         <h3 className="wide">Membership type and payment</h3>
-        <Choice legend="Membership type" name="membershipLevel" options={['Full', 'Student/Retired', 'Associate', 'Organisational']} />
+        <fieldset className="choices wide levels">
+          <legend>Membership type</legend>
+          <div>
+            {levels.map((l) => (
+              <label key={l.name} className="chip level">
+                <input type="radio" name="membershipLevel" value={l.name} />
+                <span>
+                  <strong>{l.name}</strong> · {l.fee}
+                  {l.description && <small>{l.description}</small>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <F label="Payment receipt (picture or PDF, up to 5 MB)" name="receipt" type="file" accept="image/*,application/pdf" wide />
         <h3 className="wide">Member information</h3>
         <Choice legend="Ethnicity, cultural or diaspora background" name="background" options={['Oceania (ATSI)', 'African', 'Asian', 'Caribbean', 'Latin American', 'Other']} />

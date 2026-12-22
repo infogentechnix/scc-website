@@ -53,6 +53,17 @@ export const SiteSettings: GlobalConfig = {
               ],
             },
             {
+              name: 'membershipLevels',
+              label: 'Membership types and fees',
+              type: 'array',
+              admin: { description: 'Shown on the membership form. Leave empty to show the standard four types and fees.' },
+              fields: [
+                { name: 'name', type: 'text', required: true },
+                { name: 'fee', label: 'Fee (for example $10 a year)', type: 'text', required: true },
+                { name: 'description', type: 'textarea' },
+              ],
+            },
+            {
               name: 'notifyEmail',
               label: 'Send new form submissions to',
               type: 'email',

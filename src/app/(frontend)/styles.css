@@ -177,6 +177,9 @@ a.card:hover { border-color: var(--mint); }
 .chip span { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
 .chip input:checked + span { background: var(--mint); color: var(--bg); border-color: var(--mint); font-weight: 700; }
 .chip input:focus-visible + span { outline: 2px solid var(--orange); outline-offset: 2px; }
+.levels > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.chip.level span { display: block; height: 100%; border-radius: 16px; padding: 12px 16px; line-height: 1.4; }
+.chip.level small { display: block; margin-top: 4px; font-weight: 400; opacity: 0.8; }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
 .msg { margin: 0; }
 .msg.ok { color: var(--mint); }
