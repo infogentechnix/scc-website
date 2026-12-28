@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
+import { PageBanner } from '@/components/PageBanner'
 import { PageView } from '@/components/PageView'
 import { getPageBySlug, getPostBySlug } from '@/lib/payload'
 import { formatDate, mediaUrl } from '@/lib/media'
@@ -29,18 +31,18 @@ export default async function SlugPage({ params }: Props) {
   if (!post) notFound()
   return (
     <article>
-      <section className="page-banner">
-        <div className="wrap narrow">
-          <div className="tag">
-            News · {formatDate(post.publishedDate)}
-            {post.category ? ` · ${post.category}` : ''}
-          </div>
-          <h1>{post.title}</h1>
-          {post.excerpt && <p className="lead">{post.excerpt}</p>}
-        </div>
-      </section>
-      <section>
-        <div className="wrap narrow">
+      <PageBanner
+        above={
+          <>
+            <Link href="/news">News</Link>, {formatDate(post.publishedDate)}
+            {post.category ? `, ${post.category}` : ''}
+          </>
+        }
+        heading={post.title}
+        intro={post.excerpt}
+      />
+      <section className="panel">
+        <div className="reading">
           {mediaUrl(post.image, 'large') && <img className="feature-img" src={mediaUrl(post.image, 'large')!} alt="" />}
           {post.content && <RichText data={post.content} className="prose" />}
         </div>

@@ -228,7 +228,7 @@ export interface Page {
                 }[]
               | null;
             /**
-             * One picture, or several to show as a mosaic.
+             * One or two pictures, or three to six to show as a collage.
              */
             images?: (number | Media)[] | null;
             imageSide?: ('right' | 'left') | null;

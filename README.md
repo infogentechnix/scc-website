@@ -12,7 +12,8 @@ events, news and board members.
 | Admin at `/admin` | `src/app/(payload)` |
 | Content types and who can edit them | `src/collections`, `src/access` |
 | Page building blocks (banner, cards, lists, forms…) | `src/blocks`, `src/components/RenderBlocks.tsx` |
-| 3D home banner (three.js) | `src/components/Hero3D.tsx` |
+| 3D home banner (plain WebGL; artwork cut from the logo in `public/hero`) | `src/components/Hero3D.tsx` |
+| Colours, type and layout | `src/app/(frontend)/styles.css` |
 | Forms: membership, contact, donation receipts | `src/components/Forms.tsx`, `src/app/(frontend)/actions.ts` |
 | Content copied from the old site | `src/seed` |
 

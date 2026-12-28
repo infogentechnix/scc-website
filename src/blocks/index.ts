@@ -2,7 +2,8 @@ import type { Block } from 'payload'
 import { buttonsField, linkFields } from '../fields/link'
 
 const intro = [
-  { name: 'tag', label: 'Small label above the heading', type: 'text' as const },
+  // Not shown in the current design. Kept (hidden) so existing content and tables stay as they are.
+  { name: 'tag', type: 'text' as const, admin: { hidden: true } },
   { name: 'heading', type: 'text' as const },
   { name: 'intro', type: 'textarea' as const },
 ]
@@ -11,7 +12,7 @@ export const Hero3D: Block = {
   slug: 'hero3d',
   labels: { singular: '3D welcome banner', plural: '3D welcome banners' },
   fields: [
-    { name: 'tag', type: 'text', defaultValue: 'Place · People · Peace' },
+    { name: 'tag', label: 'Motto under the buttons', type: 'text', defaultValue: 'Place · People · Peace' },
     { name: 'heading', type: 'text', required: true },
     { name: 'text', type: 'textarea' },
     buttonsField(),
@@ -54,7 +55,7 @@ export const TextImage: Block = {
       type: 'upload',
       relationTo: 'media',
       hasMany: true,
-      admin: { description: 'One picture, or several to show as a mosaic.' },
+      admin: { description: 'One or two pictures, or three to six to show as a collage.' },
     },
     {
       name: 'imageSide',
@@ -73,7 +74,7 @@ export const CardsGrid: Block = {
   labels: { singular: 'Grid of cards', plural: 'Grids of cards' },
   fields: [
     ...intro,
-    { name: 'numbered', type: 'checkbox', defaultValue: true },
+    { name: 'numbered', type: 'checkbox', defaultValue: true, admin: { hidden: true } },
     {
       name: 'cards',
       type: 'array',
