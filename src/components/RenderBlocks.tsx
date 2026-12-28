@@ -190,21 +190,31 @@ function Notes({ b }: { b: B<'certification'> }) {
   )
 }
 
-/** A centred white panel. A certification straight after it becomes its small print. */
+/** A white panel with a call to action. A certification straight after it becomes its small print. The home page's is a compact card beside the logo. */
 function Callout({ b, cert, seal }: { b: B<'callout'>; cert?: B<'certification'>; seal: boolean }) {
-  return (
-    <section className={seal ? 'panel callout with-seal' : 'panel callout'}>
-      {seal && (
-        <div className="seal">
-          <img src="/logo.png" alt="Southern Communities Council logo" width={180} height={180} loading="lazy" />
-          <svg viewBox="0 0 446 446" aria-hidden="true">
-            <circle cx="223" cy="223" r="221" pathLength="1" />
-          </svg>
-        </div>
-      )}
+  const copy = (
+    <>
       {b.heading && <h2>{b.heading}</h2>}
       {b.text && <p className="callout-text">{b.text}</p>}
       <Buttons items={b.buttons} />
+    </>
+  )
+  if (!seal)
+    return (
+      <section className="panel callout">
+        {copy}
+        {cert && <Notes b={cert} />}
+      </section>
+    )
+  return (
+    <section className="panel join-card">
+      <div className="seal">
+        <img src="/logo.png" alt="Southern Communities Council logo" width={150} height={150} loading="lazy" />
+        <svg viewBox="0 0 446 446" aria-hidden="true">
+          <circle cx="223" cy="223" r="221" pathLength="1" />
+        </svg>
+      </div>
+      <div>{copy}</div>
       {cert && <Notes b={cert} />}
     </section>
   )
