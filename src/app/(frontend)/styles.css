@@ -102,7 +102,11 @@ body { background: var(--navy) url('/art/ground.svg') 50% 0 / 1200px 1000px; }
 .page-banner h1 { max-width: 700px; }
 .page-banner .lead { max-width: 540px; }
 .banner-art { position: absolute; z-index: -1; inset: 0 0 0 auto; width: min(1300px, 100%); background: var(--navy); mask-image: linear-gradient(90deg, transparent 34%, #000 72%), linear-gradient(rgb(0 0 0 / 0.2) 70px, #000 125px, #000 74%, transparent); mask-composite: intersect; }
-.banner-art img { width: 100%; height: 100%; object-fit: cover; object-position: 100% 60%; }
+.banner-art > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 60%; }
+.banner-art canvas { opacity: 0; transition: opacity 600ms ease; }
+.banner-art canvas.is-ready { opacity: 1; }
+.banner-art canvas + img { transition: opacity 600ms ease; }
+.banner-art canvas.is-ready + img { opacity: 0; }
 .crumb { margin-bottom: 14px; }
 
 /* White panels */
@@ -340,7 +344,7 @@ h2 + .contact-list, .lead + .contact-list { margin-top: 30px; }
   .action-card > div { padding: 44px 22px 25px; }
   .page-banner { min-height: 0; padding: 285px 0 60px; }
   .banner-art { inset: 0 0 auto; width: 100%; height: 300px; mask-image: linear-gradient(rgb(0 0 0 / 0.2) 50px, #000 105px, #000 68%, transparent); }
-  .banner-art img { object-position: 82% 60%; }
+  .banner-art > * { object-position: 82% 60%; }
   .panel::before { height: 38px; background-size: 720px 38px; }
   .site-footer::before { height: 200px; background-size: 1067px 200px; background-position-x: calc(50vw - 787px); }
   .panel { margin: 80px 15px; padding: 62px 25px 50px; }

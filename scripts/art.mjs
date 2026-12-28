@@ -5,7 +5,7 @@
  * water it swims through. Lines of dots follow each other at an even distance, as ripples do. It uses no
  * traditional Aboriginal symbols and copies no artist's work; please keep it that way.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
 
 const OCHRE = '#e27e36'
@@ -57,9 +57,9 @@ function distance(mask, w, h) {
 
 /**
  * One piece. `lines` are the currents, as x => y. `turtles` are { x, y, size, turn }.
- * With `tile`, the piece repeats sideways without a seam, and with `tile: 'both'` downwards too.
+ * With `apart`, the turtles go in a second file. With `tile`, the piece repeats sideways without a seam, and with `tile: 'both'` downwards too.
  */
-async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, tile = false, first = 0, keep = () => true }) {
+async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, tile = false, first = 0, apart = false, keep = () => true }) {
   const pad = tile ? 200 : 40
   const both = tile === 'both'
   const W = w + pad * 2
@@ -171,19 +171,25 @@ async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, ti
       }
   }
   const dots = [...groups].map(([g, path]) => `<path stroke="${g}" d="${path}"/>`).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g fill="none" stroke-linecap="round">${dots}</g>${images}</svg>`
-  writeFileSync(`public/art/${name}.svg`, svg)
-  console.log(name, Math.round(svg.length / 1024) + ' KB')
+  const save = (file, content) => {
+    writeFileSync(`public/art/${file}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${content}</svg>`)
+    console.log(file, Math.round(content.length / 1024) + ' KB')
+  }
+  const painting = `<g fill="none" stroke-linecap="round">${dots}</g>`
+  save(name, apart ? painting : painting + images)
+  if (apart) save(`${name}-turtle`, images)
 }
 
 const wave = (y, height, length, shift = 0) => (x) => y + height * Math.sin((x / length) * Math.PI * 2 + shift) + height * 0.35 * Math.sin((x / length) * Math.PI * 4 + shift * 2)
 
-// Page banners: the turtle at a different point of its swim on each
+// Page banners: the turtle at a different point of its swim on each. The site puts a swimming 3D turtle in the
+// same place (src/components/TurtleScene.tsx), so the painted one goes in a file of its own, as the stand-in.
+const swims = JSON.parse(readFileSync('src/components/paintings.json', 'utf8'))
 const banner = { w: 1300, h: 640 }
-await draw('banner-1', { ...banner, lines: [wave(560, 60, 1100, 0.5), wave(40, 45, 900, 2)], turtles: [{ x: 930, y: 370, size: 310, turn: 62 }] })
-await draw('banner-2', { ...banner, lines: [wave(90, 70, 1200, 3.4), wave(610, 40, 800, 1)], turtles: [{ x: 1010, y: 370, size: 310, turn: -38 }], first: 2 })
-await draw('banner-3', { ...banner, lines: [(x) => 700 - x * 0.42 + 40 * Math.sin(x / 130)], turtles: [{ x: 1060, y: 370, size: 310, turn: 118 }], first: 5 })
-await draw('banner-4', { ...banner, lines: [(x) => 40 + x * 0.4 + 45 * Math.sin(x / 150)], turtles: [{ x: 1030, y: 370, size: 310, turn: -75 }], first: 7 })
+await draw('banner-1', { ...banner, lines: [wave(560, 60, 1100, 0.5), wave(40, 45, 900, 2)], turtles: [swims[0]], apart: true })
+await draw('banner-2', { ...banner, lines: [wave(90, 70, 1200, 3.4), wave(610, 40, 800, 1)], turtles: [swims[1]], apart: true, first: 2 })
+await draw('banner-3', { ...banner, lines: [(x) => 700 - x * 0.42 + 40 * Math.sin(x / 130)], turtles: [swims[2]], apart: true, first: 5 })
+await draw('banner-4', { ...banner, lines: [(x) => 40 + x * 0.4 + 45 * Math.sin(x / 150)], turtles: [swims[3]], apart: true, first: 7 })
 
 // Bands that repeat sideways: between sections, along the top of white panels, and above the footer
 const W = 1200
