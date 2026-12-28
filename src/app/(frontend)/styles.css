@@ -329,6 +329,7 @@ h2 + .contact-list, .lead + .contact-list { margin-top: 30px; }
   .collage { height: 104vw; max-height: 640px; column-gap: 10px; }
   .collage .frame { margin-bottom: 10px; }
   .gallery-panel { padding-bottom: 20px; }
+  .gallery-panel h2 { flex: none; }
   .gallery-panel .split { gap: 25px; }
   .strip { margin: 40px -25px 0; }
   .strip-row { gap: 10px; padding-right: 10px; }
