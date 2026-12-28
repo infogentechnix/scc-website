@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { PageBanner } from '@/components/PageBanner'
 import { PhotoGrid } from '@/components/Gallery'
 import { getClient } from '@/lib/payload'
 import { asMedia, formatDate, mediaUrl } from '@/lib/media'
@@ -28,26 +29,25 @@ export default async function AlbumPage({ params }: Props) {
     .map((m) => ({ thumb: mediaUrl(m, 'thumb')!, full: mediaUrl(m, 'large')!, alt: m.alt, caption: m.caption }))
   return (
     <>
-      <section className="page-banner">
-        <div className="wrap">
-          <div className="tag">
-            <Link href="/our-gallery">Our gallery</Link> · {formatDate(album.date)}
-          </div>
-          <h1>{album.title}</h1>
-          {album.description && <p className="lead">{album.description}</p>}
-          {album.externalUrl && (
-            <p>
-              <a href={album.externalUrl} target="_blank" rel="noreferrer">
-                See the original post
-              </a>
-            </p>
-          )}
-        </div>
-      </section>
-      <section>
-        <div className="wrap">
-          <PhotoGrid photos={photos} />
-        </div>
+      <PageBanner
+        above={
+          <>
+            <Link href="/our-gallery">Our gallery</Link>, {formatDate(album.date)}
+          </>
+        }
+        heading={album.title}
+        intro={album.description}
+      >
+        {album.externalUrl && (
+          <p className="lead">
+            <a href={album.externalUrl} target="_blank" rel="noreferrer">
+              See the original post
+            </a>
+          </p>
+        )}
+      </PageBanner>
+      <section className="panel wide">
+        <PhotoGrid photos={photos} />
       </section>
     </>
   )

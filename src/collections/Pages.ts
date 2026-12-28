@@ -30,7 +30,7 @@ export const Pages: CollectionConfig = {
       type: 'group',
       admin: { description: 'The banner at the top of the page. Not shown on the home page.' },
       fields: [
-        { name: 'tag', type: 'text' },
+        { name: 'tag', type: 'text', admin: { hidden: true } },
         { name: 'heading', type: 'text', admin: { description: 'Defaults to the page title.' } },
         { name: 'intro', type: 'textarea' },
       ],

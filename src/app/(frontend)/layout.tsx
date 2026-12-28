@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Manrope, Unbounded } from 'next/font/google'
+import { Plus_Jakarta_Sans } from 'next/font/google'
 import { draftMode } from 'next/headers'
 import React from 'react'
 import { Footer } from '@/components/Footer'
@@ -7,8 +7,7 @@ import { Header } from '@/components/Header'
 import { getSettings } from '@/lib/payload'
 import './styles.css'
 
-const display = Unbounded({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-display' })
-const body = Manrope({ subsets: ['latin'], weight: ['400', '600', '700'], variable: '--font-body' })
+const sans = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '700'], variable: '--font-sans' })
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'),
@@ -18,13 +17,13 @@ export const metadata: Metadata = {
   openGraph: { siteName: 'Southern Communities Council', images: ['/logo.png'] },
 }
 
-export const viewport: Viewport = { themeColor: '#011640' }
+export const viewport: Viewport = { themeColor: '#04112b' }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const settings = await getSettings()
   const { isEnabled: draft } = await draftMode()
   return (
-    <html lang="en-AU" className={`${display.variable} ${body.variable}`}>
+    <html lang="en-AU" className={sans.variable}>
       <body>
         <a className="skip" href="#main">
           Skip to content

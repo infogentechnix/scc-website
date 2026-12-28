@@ -1,217 +1,324 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import * as THREE from 'three'
 
 /**
- * The home page's 3D scene: the SCC logo as a slowly turning coin, the Southern Cross
- * above it, and a moving sea of dots in the logo's colours with ochre and sand dot-work.
+ * The home page's 3D scene, in plain WebGL: the turtle from the SCC logo swims over rings
+ * of dots, and the Southern Cross on its shell glows. The artwork is cut from the logo
+ * (public/hero/turtle.webp) and is only bent in 3D, never redrawn.
+ *
+ * Coordinates: 1 unit = 1000 px of the artwork, centred on the shell, +y towards the head.
  */
-export function Hero3DScene({ logoUrl }: { logoUrl: string }) {
+
+const TURTLE = { w: 0.85, h: 1.1, cx: 0.418, cy: 0.59 }
+
+// The five stars of the Southern Cross on the shell: x, y, size.
+const STARS = [
+  [-0.005, 0.19, 1],
+  [-0.151, 0.063, 1],
+  [0.142, 0.064, 1],
+  [-0.075, 0.022, 0.55],
+  [-0.006, -0.18, 1.2],
+]
+
+const COMMON = `
+precision highp float;
+uniform float uT; uniform vec2 uAspect; uniform vec2 uCentre; uniform float uScale;
+uniform vec3 uRot; uniform float uPx;
+vec3 rot(vec3 p){
+  float c=cos(uRot.z),s=sin(uRot.z); p=vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);
+  c=cos(uRot.y);s=sin(uRot.y); p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
+  c=cos(uRot.x);s=sin(uRot.x); return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);
+}
+vec4 project(vec3 p){
+  float d=2.6-p.z;
+  vec2 q=p.xy*uScale*2.6/max(d,.05);
+  return vec4((q*uAspect+uCentre*max(d,0.)/max(d,.05))*d, (d*1.02-.2), d);
+}
+vec3 swim(vec2 q, float side){
+  float ax=abs(q.x), t=uT*1.5;
+  float shell=1.-(q.x*q.x)/.085-(q.y*q.y)/.105;
+  float h=.15*sqrt(max(shell,0.));
+  float head=smoothstep(.27,.36,q.y);
+  h=max(h,head*.075*sqrt(max(1.-q.x*q.x/.0075,0.)));
+  h=max(h,.012);
+  vec3 p=vec3(q,h*mix(-.45,1.,side));
+  float front=smoothstep(.2,.4,ax)*smoothstep(-.3,.0,q.y);
+  float beat=sin(t-ax*5.);
+  p.z+=front*(beat*.24+.03);
+  p.y+=front*cos(t)*.05;
+  p.x-=sign(q.x)*front*abs(beat)*.03;
+  float back=smoothstep(.22,.5,-q.y)*smoothstep(.03,.16,ax);
+  p.z+=back*sin(t*.5+sign(q.x)*1.2-ax*3.)*.09;
+  p.x+=back*sin(t*.5)*.015;
+  p.x+=head*(q.y-.27)*sin(uT*.45)*.16;
+  p.z+=head*(q.y-.27)*(.16+sin(t+.8)*.08);
+  p.z+=sin(t+1.6)*.015;
+  return p;
+}`
+
+const MESH_V = `${COMMON}
+attribute vec2 aP; uniform float uSide; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+void main(){
+  vec3 p=swim(aP,uSide), a=swim(aP+vec2(.008,0.),uSide), b=swim(aP+vec2(0.,.008),uSide);
+  vec3 n=normalize(cross(a-p,b-p)); if(uSide<.5) n=-n;
+  vN=rot(n); vP=rot(p);
+  vUv=vec2((aP.x+${TURTLE.cx})/${TURTLE.w}, (${TURTLE.cy}-aP.y)/${TURTLE.h.toFixed(1)});
+  gl_Position=project(vP);
+}`
+
+const MESH_F = `
+precision highp float;
+uniform sampler2D uTex; uniform float uSide; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+void main(){
+  vec4 c=texture2D(uTex,vUv); if(c.a<.4) discard;
+  vec3 n=normalize(vN);
+  float key=max(dot(n,normalize(vec3(-.35,.75,.65))),0.);
+  float rim=pow(1.-max(n.z,0.),2.5);
+  float ink=smoothstep(.25,.6,max(c.r,c.g));
+  vec3 body=mix(c.rgb*vec3(1.2,1.12,1.02),c.rgb,ink);
+  vec3 col=body*(.45+.78*key)+vec3(.2,.75,.66)*rim*.38;
+  col+=vec3(.52,.95,.8)*pow(max(dot(reflect(-normalize(vec3(-.35,.75,.65)),n),vec3(0.,0.,1.)),0.),22.)*.22;
+  col=mix(c.rgb*.4,col,uSide);
+  gl_FragColor=vec4(col*c.a,c.a);
+}`
+
+const STAR_V = `${COMMON}
+attribute vec3 aS; varying float vA;
+void main(){
+  vec3 p=swim(aS.xy,1.); p.z+=.012; p=rot(p);
+  gl_Position=project(p);
+  vA=.55+.45*sin(uT*1.3+aS.x*30.+aS.y*17.);
+  gl_PointSize=uPx*uScale*.17*aS.z*(.85+.15*vA);
+}`
+
+const STAR_F = `
+precision mediump float; varying float vA;
+void main(){
+  vec2 q=gl_PointCoord*2.-1.; float r=length(q);
+  float g=exp(-r*r*5.)*.4+exp(-abs(q.x*q.y)*90.)*pow(max(1.-r,0.),2.)*.55;
+  gl_FragColor=vec4(vec3(.62,1.,.84)*g*vA,0.);
+}`
+
+// Rings of dots under the turtle, rippling outwards like water.
+const DOT_V = `${COMMON}
+attribute vec4 aD; varying vec4 vC;
+void main(){
+  float r=aD.x, a=aD.y+uT*.012*(mod(aD.z,2.)<1.?1.:-1.);
+  float wave=sin(r*7.-uT*1.1)*.05/(.6+r*.35)+sin(cos(a)*r*1.3+uT*.4)*.05;
+  vec3 p=rot(vec3(cos(a)*r,sin(a)*r,-.5+wave));
+  gl_Position=project(p);
+  float d=2.6-p.z;
+  gl_PointSize=clamp(uPx*uScale*.0155*aD.w*2.6/max(d,.2),1.,18.*uPx/500.+4.);
+  vec3 mint=vec3(.52,.91,.74), aqua=vec3(.23,.85,.72), ochre=vec3(.89,.49,.21), sand=vec3(.9,.72,.45);
+  float k=mod(aD.z,9.);
+  vec3 c=k<1.?ochre:k<2.?sand:k<4.?mint:k<5.?ochre:aqua;
+  float crest=.5+.5*sin(r*7.-uT*1.1);
+  float al=(.3+.6*crest)*smoothstep(.25,.75,r)*(1.-smoothstep(1.4,4.6,r));
+  if(d<.5) al=0.;
+  vC=vec4(c,al);
+}`
+
+const DOT_F = `
+precision mediump float; varying vec4 vC;
+void main(){
+  float r=length(gl_PointCoord*2.-1.);
+  float a=(1.-smoothstep(.72,1.,r))*vC.a; gl_FragColor=vec4(vC.rgb*a,a);
+}`
+
+function build(gl: WebGLRenderingContext, v: string, f: string) {
+  const p = gl.createProgram()!
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, v],
+    [gl.FRAGMENT_SHADER, f],
+  ] as const) {
+    const s = gl.createShader(type)!
+    gl.shaderSource(s, src)
+    gl.compileShader(s)
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('The 3D scene could not start')
+  const cache: Record<string, WebGLUniformLocation | null> = {}
+  return { p, u: (n: string) => (n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n))) }
+}
+
+function start(canvas: HTMLCanvasElement) {
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, powerPreference: 'low-power' })
+  if (!gl) return
+  const mesh = build(gl, MESH_V, MESH_F)
+  const star = build(gl, STAR_V, STAR_F)
+  const dots = build(gl, DOT_V, DOT_F)
+
+  const buffer = (target: number, data: Float32Array | Uint16Array) => {
+    const b = gl.createBuffer()
+    gl.bindBuffer(target, b)
+    gl.bufferData(target, data, gl.STATIC_DRAW)
+    return b
+  }
+
+  // Turtle surface
+  const NX = 84, NY = 108
+  const verts: number[] = [], index: number[] = []
+  for (let j = 0; j <= NY; j++)
+    for (let i = 0; i <= NX; i++) {
+      verts.push((i / NX) * TURTLE.w - TURTLE.cx, TURTLE.cy - (j / NY) * TURTLE.h)
+      if (i < NX && j < NY) {
+        const a = j * (NX + 1) + i, b = a + NX + 1
+        index.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    }
+  const meshBuf = buffer(gl.ARRAY_BUFFER, new Float32Array(verts))
+  const indexBuf = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(index))
+  const starBuf = buffer(gl.ARRAY_BUFFER, new Float32Array(STARS.flat()))
+
+  // Rings: radius, angle, ring number, dot size
+  const ring: number[] = []
+  for (let k = 0; k < 46; k++) {
+    const r = 0.3 + k * 0.092
+    const big = k % 9 === 0 || k % 9 === 4
+    const n = Math.round((r * Math.PI * 2) / (big ? 0.075 : 0.05))
+    for (let i = 0; i < n; i++) ring.push(r, (i / n) * Math.PI * 2, k, big ? 1.75 : 1)
+  }
+  const ringBuf = buffer(gl.ARRAY_BUFFER, new Float32Array(ring))
+
+  let ready = false
+  const tex = gl.createTexture()
+  const img = new Image()
+  img.onload = () => {
+    if (gl.isContextLost()) return
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    ready = true
+    canvas.classList.add('is-ready')
+    if (still) draw(STILL)
+  }
+  img.src = '/hero/turtle.webp'
+
+  const STILL = 2600
+  let W = 1, H = 1, tx = 0, ty = 0, px = 0, py = 0
+  let still = true, raf = 0, visible = true, last = STILL
+
+  function draw(ms: number) {
+    last = ms
+    if (!gl || !ready) return
+    const t = ms / 1000
+    px += (tx - px) * 0.04
+    py += (ty - py) * 0.04
+    const wide = W > 900
+    // Size of one artwork unit on screen, and where the turtle sits
+    const unit = wide ? Math.min(W * 0.46, 660) : Math.min(W * 0.86, 430)
+    const x = wide ? 0.755 : 0.5
+    const y = wide ? Math.min(370 / H, 0.5) : (unit * 0.62) / H + 60 / H
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.BLEND)
+
+    const use = (o: ReturnType<typeof build>, rx: number, ry: number, rz: number) => {
+      gl.useProgram(o.p)
+      gl.uniform1f(o.u('uT'), t)
+      gl.uniform2f(o.u('uAspect'), 2 / W, 2 / H)
+      gl.uniform2f(o.u('uCentre'), x * 2 - 1, 1 - y * 2)
+      gl.uniform1f(o.u('uScale'), unit)
+      gl.uniform1f(o.u('uPx'), canvas.width / W)
+      gl.uniform3f(o.u('uRot'), rx, ry, rz)
+    }
+    const attr = (o: ReturnType<typeof build>, name: string, buf: WebGLBuffer | null, size: number) => {
+      const l = gl.getAttribLocation(o.p, name)
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+      gl.enableVertexAttribArray(l)
+      gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0)
+    }
+
+    gl.disable(gl.DEPTH_TEST)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    use(dots, -1.02 + py * 0.05, px * 0.05, 0)
+    attr(dots, 'aD', ringBuf, 4)
+    gl.drawArrays(gl.POINTS, 0, ring.length / 4)
+
+    const rx = -0.62 + Math.sin(t * 0.5) * 0.05 + py * 0.16
+    const ry = Math.sin(t * 0.37) * 0.1 + px * 0.28
+    const rz = 0.42 + Math.sin(t * 0.23) * 0.08 - px * 0.22
+    gl.enable(gl.DEPTH_TEST)
+    use(mesh, rx, ry, rz)
+    attr(mesh, 'aP', meshBuf, 2)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    for (const side of [0, 1]) {
+      gl.uniform1f(mesh.u('uSide'), side)
+      gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0)
+    }
+    gl.disable(gl.DEPTH_TEST)
+    use(star, rx, ry, rz)
+    attr(star, 'aS', starBuf, 3)
+    gl.drawArrays(gl.POINTS, 0, STARS.length)
+  }
+
+  const resize = () => {
+    W = canvas.clientWidth || 1
+    H = canvas.clientHeight || 1
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    canvas.width = Math.round(W * dpr)
+    canvas.height = Math.round(H * dpr)
+    draw(last)
+  }
+  const ro = new ResizeObserver(resize)
+  ro.observe(canvas)
+
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const loop = (ms: number) => {
+    draw(ms)
+    raf = requestAnimationFrame(loop)
+  }
+  const run = () => {
+    cancelAnimationFrame(raf)
+    still = calm.matches
+    if (still) draw(STILL)
+    else if (visible) raf = requestAnimationFrame(loop)
+  }
+  const io = new IntersectionObserver((e) => {
+    visible = e[e.length - 1].isIntersecting
+    run()
+  })
+  io.observe(canvas)
+  calm.addEventListener('change', run)
+  const move = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    tx = (e.clientX / window.innerWidth - 0.5) * 2
+    ty = (e.clientY / window.innerHeight - 0.5) * 2
+  }
+  window.addEventListener('pointermove', move, { passive: true })
+
+  return () => {
+    img.onload = null
+    cancelAnimationFrame(raf)
+    io.disconnect()
+    ro.disconnect()
+    calm.removeEventListener('change', run)
+    window.removeEventListener('pointermove', move)
+    for (const b of [meshBuf, indexBuf, starBuf, ringBuf]) gl.deleteBuffer(b)
+    for (const o of [mesh, star, dots]) gl.deleteProgram(o.p)
+    gl.deleteTexture(tex)
+  }
+}
+
+export function Hero3DScene() {
   const ref = useRef<HTMLCanvasElement>(null)
-
   useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
-    let renderer: THREE.WebGLRenderer
+    if (!ref.current) return
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+      return start(ref.current)
     } catch {
-      return // no WebGL: the gradient background still shows
+      // No WebGL: the plain navy background still works.
     }
-    const T = THREE
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    const scene = new T.Scene()
-    scene.fog = new T.FogExp2(0x011640, 0.045)
-    const cam = new T.PerspectiveCamera(55, 1, 0.1, 200)
-    cam.position.set(0, 2.2, 9)
-
-    const dot = (() => {
-      const c = document.createElement('canvas')
-      c.width = c.height = 64
-      const g = c.getContext('2d')!
-      const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-      r.addColorStop(0, '#fff')
-      r.addColorStop(0.45, 'rgba(255,255,255,.9)')
-      r.addColorStop(1, 'rgba(255,255,255,0)')
-      g.fillStyle = r
-      g.fillRect(0, 0, 64, 64)
-      return new T.CanvasTexture(c)
-    })()
-
-    // Sea of dots
-    const W = 150, D = 90, N = W * D
-    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), base: number[] = []
-    const palette = [0x3ad9b8, 0x86ecbf, 0xf0954a, 0xd0703a, 0xe6b873].map((c) => new T.Color(c))
-    for (let i = 0; i < N; i++) {
-      const x = ((i % W) - W / 2) * 0.32, z = -Math.floor(i / W) * 0.32 + 4
-      pos[i * 3] = x
-      pos[i * 3 + 2] = z
-      base.push(x, z)
-      const r = Math.random()
-      const c = r < 0.05 ? palette[2] : r < 0.09 ? palette[3] : r < 0.13 ? palette[4] : r < 0.56 ? palette[0] : palette[1]
-      col[i * 3] = c.r
-      col[i * 3 + 1] = c.g
-      col[i * 3 + 2] = c.b
-    }
-    const sg = new T.BufferGeometry()
-    sg.setAttribute('position', new T.BufferAttribute(pos, 3))
-    sg.setAttribute('color', new T.BufferAttribute(col, 3))
-    const sea = new T.Points(
-      sg,
-      new T.PointsMaterial({ size: 0.11, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
-    )
-    sea.position.y = -2.4
-    scene.add(sea)
-
-    // Distant stars
-    const sp = new Float32Array(1500 * 3)
-    for (let i = 0; i < 1500; i++) {
-      sp[i * 3] = (Math.random() - 0.5) * 120
-      sp[i * 3 + 1] = Math.random() * 40 + 2
-      sp[i * 3 + 2] = -Math.random() * 60 - 10
-    }
-    const stg = new T.BufferGeometry()
-    stg.setAttribute('position', new T.BufferAttribute(sp, 3))
-    scene.add(new T.Points(stg, new T.PointsMaterial({ size: 0.18, map: dot, color: 0xcfe9ff, transparent: true, depthWrite: false, opacity: 0.8 })))
-
-    // Southern Cross
-    const sc = new T.Group()
-    const cross: [number, number][] = [[0, -2.2], [-0.2, 2.1], [-1.5, 0.3], [1.3, 0.7], [0.75, -0.4]]
-    cross.forEach(([x, y], i) => {
-      const s = new T.Sprite(new T.SpriteMaterial({ map: dot, color: i === 4 ? 0xf0954a : 0x86ecbf, transparent: true, depthWrite: false, blending: T.AdditiveBlending }))
-      s.position.set(x, y, 0)
-      s.scale.setScalar(i === 4 ? 0.5 : 0.9 - i * 0.06)
-      sc.add(s)
-    })
-    const lm = new T.LineBasicMaterial({ color: 0xf0954a, transparent: true, opacity: 0.45 })
-    const line = (a: [number, number], b: [number, number]) =>
-      new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(a[0], a[1], 0), new T.Vector3(b[0], b[1], 0)]), lm)
-    sc.add(line(cross[0], cross[1]), line(cross[2], cross[3]))
-    scene.add(sc)
-
-    // Logo coin
-    const coin = new T.Group()
-    const rings: THREE.Points[] = []
-    const tex = new T.TextureLoader().load(logoUrl, () => draw(0))
-    tex.anisotropy = 4
-    tex.colorSpace = T.SRGBColorSpace
-    const face = new T.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.2 })
-    const edge = new T.MeshStandardMaterial({ color: 0x86ecbf, roughness: 0.3, metalness: 0.6, emissive: 0x0b3b3a })
-    const cyl = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 0.16, 96, 1, false), edge)
-    cyl.rotation.x = Math.PI / 2
-    const fg = new T.CircleGeometry(1.6, 96)
-    const f1 = new T.Mesh(fg, face), f2 = new T.Mesh(fg, face)
-    f1.position.z = 0.081
-    f2.position.z = -0.081
-    f2.rotation.y = Math.PI
-    coin.add(cyl, f1, f2)
-    const halo = new T.Mesh(new T.RingGeometry(1.85, 1.9, 128), new T.MeshBasicMaterial({ color: 0x3ad9b8, transparent: true, opacity: 0.5, side: T.DoubleSide }))
-    const halo2 = new T.Mesh(new T.RingGeometry(2.15, 2.17, 128), new T.MeshBasicMaterial({ color: 0xf0954a, transparent: true, opacity: 0.35, side: T.DoubleSide }))
-    coin.add(halo, halo2)
-    ;([[2.55, 64, 0xe6b873, 0.07, 0.1], [2.85, 80, 0xd0703a, 0.06, -0.08]] as const).forEach(([R, n, cl, sz, spin]) => {
-      const a = new Float32Array(n * 3)
-      for (let i = 0; i < n; i++) {
-        const t = (i / n) * Math.PI * 2
-        a[i * 3] = Math.cos(t) * R
-        a[i * 3 + 1] = Math.sin(t) * R
-      }
-      const g = new T.BufferGeometry()
-      g.setAttribute('position', new T.BufferAttribute(a, 3))
-      const ring = new T.Points(g, new T.PointsMaterial({ size: sz * 2.2, map: dot, color: cl, transparent: true, depthWrite: false }))
-      ring.userData.spin = spin
-      coin.add(ring)
-      rings.push(ring)
-    })
-    scene.add(coin)
-    scene.add(new T.AmbientLight(0x9fd9ff, 2.2))
-    const kl = new T.PointLight(0x86ecbf, 40, 30, 1.5)
-    kl.position.set(-4, 4, 6)
-    scene.add(kl)
-    const rl = new T.PointLight(0xf0954a, 30, 30, 1.5)
-    rl.position.set(5, -1, 4)
-    scene.add(rl)
-
-    let mx = 0, my = 0, sy = 0
-    const onMove = (e: PointerEvent) => {
-      mx = e.clientX / window.innerWidth - 0.5
-      my = e.clientY / window.innerHeight - 0.5
-    }
-    const onScroll = () => {
-      sy = Math.min(window.scrollY / window.innerHeight, 1)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('scroll', onScroll, { passive: true })
-
-    let baseY = 0.5
-    const layout = () => {
-      const w = canvas.clientWidth, h = canvas.clientHeight
-      renderer.setSize(w, h, false)
-      cam.aspect = w / h
-      cam.updateProjectionMatrix()
-      const narrow = w < 700
-      baseY = narrow ? 3 : 0.5
-      coin.position.set(narrow ? 0 : 3.4, baseY, 0)
-      coin.scale.setScalar(narrow ? 0.55 : 1)
-      sc.position.set(narrow ? -2.5 : 1, narrow ? 6.5 : 4.3, -8)
-    }
-    const ro = new ResizeObserver(layout)
-    ro.observe(canvas)
-    layout()
-
-    function draw(t: number) {
-      const s = t * 0.001, p = sg.attributes.position.array as Float32Array
-      for (let i = 0; i < N; i++) {
-        const x = base[i * 2], z = base[i * 2 + 1]
-        p[i * 3 + 1] = Math.sin(x * 0.35 + s) * 0.35 + Math.cos(z * 0.4 + s * 0.8) * 0.3 + Math.sin((x + z) * 0.15 + s * 0.5) * 0.4
-      }
-      sg.attributes.position.needsUpdate = true
-      coin.rotation.y = Math.sin(s * 0.5) * 0.35 + mx * 0.6
-      coin.rotation.x = my * 0.3
-      coin.position.y = baseY + Math.sin(s * 1.2) * 0.08
-      halo.rotation.z = s * 0.2
-      halo2.rotation.z = -s * 0.12
-      rings.forEach((r) => (r.rotation.z = s * r.userData.spin))
-      sc.rotation.z = Math.sin(s * 0.2) * 0.05
-      cam.position.x += (mx * 1.2 - cam.position.x) * 0.04
-      cam.position.y += (2.2 - my * 0.6 + sy * 1.5 - cam.position.y) * 0.04
-      cam.lookAt(0, 0.4 - sy, 0)
-      renderer.render(scene, cam)
-    }
-
-    const rm = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let raf = 0, visible = true
-    const loop = (t: number) => {
-      draw(t)
-      raf = requestAnimationFrame(loop)
-    }
-    const tick = () => {
-      cancelAnimationFrame(raf)
-      if (rm.matches || !visible) draw(4000)
-      else raf = requestAnimationFrame(loop)
-    }
-    const io = new IntersectionObserver((e) => {
-      visible = e[0].isIntersecting
-      tick()
-    })
-    io.observe(canvas)
-    rm.addEventListener('change', tick)
-    tick()
-
-    return () => {
-      cancelAnimationFrame(raf)
-      io.disconnect()
-      ro.disconnect()
-      rm.removeEventListener('change', tick)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('scroll', onScroll)
-      renderer.dispose()
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh
-        m.geometry?.dispose?.()
-      })
-    }
-  }, [logoUrl])
-
-  return <canvas ref={ref} className="hero-gl" aria-hidden="true" />
+  }, [])
+  return (
+    <div className="hero-canvas" aria-hidden="true">
+      <canvas ref={ref} />
+    </div>
+  )
 }
