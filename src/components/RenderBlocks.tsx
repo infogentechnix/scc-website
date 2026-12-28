@@ -4,6 +4,7 @@ import type { Page, SiteSetting } from '@/payload-types'
 import { getClient, isDraft } from '@/lib/payload'
 import { asMedia, formatDate, mediaUrl } from '@/lib/media'
 import { ContactForm, DonationForm, MembershipForm } from './Forms'
+import { GalleryStrip, type StripPhoto } from './GalleryStrip'
 import { Hero3DScene } from './Hero3D'
 import { Icon } from './Icon'
 
@@ -33,16 +34,29 @@ function Intro({ heading, intro }: { heading?: string | null; intro?: string | n
   )
 }
 
+/** Pictures for the action cards, chosen by the card's icon. Icons without one show the icon itself. */
+const cardPictures: Partial<Record<string, string>> = {
+  heart: '/cards/donate.webp',
+  people: '/cards/volunteer.webp',
+  calendar: '/cards/events.webp',
+}
+
 function Cards({ b }: { b: B<'actionCards'> }) {
   return (
     <div className="actions">
-      {b.cards?.map((c) => (
-        <Link className="action-card" href={c.url} key={c.id}>
-          <h2>{c.title}</h2>
-          {c.text && <p>{c.text}</p>}
-          <Icon name={c.icon || 'star'} size={30} />
-        </Link>
-      ))}
+      {b.cards?.map((c) => {
+        const picture = cardPictures[c.icon || '']
+        return (
+          <Link className="action-card" href={c.url} key={c.id}>
+            {picture && <img src={picture} alt="" />}
+            <div>
+              <h2>{c.title}</h2>
+              {c.text && <p>{c.text}</p>}
+              {!picture && <Icon name={c.icon || 'star'} size={30} />}
+            </div>
+          </Link>
+        )
+      })}
     </div>
   )
 }
@@ -84,6 +98,31 @@ function TextImage({ b }: { b: B<'textImage'> }) {
           </div>
         )}
       </div>
+    </section>
+  )
+}
+
+/** The home page's version of a text block with many pictures: its photos, then the newest gallery photos, in a moving strip. */
+async function GalleryPanel({ b }: { b: B<'textImage'> }) {
+  const payload = await getClient()
+  const { docs } = await payload.find({ collection: 'gallery-albums', where: { hidden: { not_equals: true } }, sort: '-date', limit: 10, depth: 1 })
+  const all = [...(b.images || []), ...docs.flatMap((a) => a.photos || [])].map(asMedia).filter((m) => m !== null)
+  const photos: StripPhoto[] = [...new Map(all.map((m) => [m.id, m])).values()].slice(0, 14).map((m) => ({
+    id: m.id,
+    src: mediaUrl(m, 'card')!,
+    ratio: Math.min(1.5, Math.max(0.8, (m.width || 4) / (m.height || 3))),
+    position: `${m.focalX ?? 50}% ${m.focalY ?? 50}%`,
+  }))
+  return (
+    <section className="panel gallery-panel">
+      <div className="split top">
+        {b.heading && <h2>{b.heading}</h2>}
+        <div className="split-form">
+          {b.body && <RichText data={b.body} className="prose" />}
+          <Buttons items={b.buttons} />
+        </div>
+      </div>
+      <GalleryStrip photos={photos} />
     </section>
   )
 }
@@ -157,7 +196,7 @@ function Callout({ b, cert, seal }: { b: B<'callout'>; cert?: B<'certification'>
     <section className={seal ? 'panel callout with-seal' : 'panel callout'}>
       {seal && (
         <div className="seal">
-          <img src="/logo.png" alt="Southern Communities Council logo" width={430} height={430} loading="lazy" />
+          <img src="/logo.png" alt="Southern Communities Council logo" width={180} height={180} loading="lazy" />
           <svg viewBox="0 0 446 446" aria-hidden="true">
             <circle cx="223" cy="223" r="221" pathLength="1" />
           </svg>
@@ -427,7 +466,7 @@ export async function RenderBlocks({ blocks, settings, isHome = false }: { block
         )
         break
       case 'textImage':
-        out.push(<TextImage key={key} b={b} />)
+        out.push(isHome && (b.images?.length || 0) > 2 ? <GalleryPanel key={key} b={b} /> : <TextImage key={key} b={b} />)
         break
       case 'cardsGrid':
         out.push(<CardsGrid key={key} b={b} fold={isHome} />)
