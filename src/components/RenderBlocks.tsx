@@ -5,7 +5,7 @@ import { getClient, isDraft } from '@/lib/payload'
 import { asMedia, formatDate, mediaUrl } from '@/lib/media'
 import { ContactForm, DonationForm, MembershipForm } from './Forms'
 import { GalleryStrip, type StripPhoto } from './GalleryStrip'
-import { Hero3DScene } from './Hero3D'
+import { Hero3DScene } from './TurtleScene'
 import { Icon } from './Icon'
 
 type Block = NonNullable<Page['layout']>[number]

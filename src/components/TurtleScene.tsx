@@ -3,12 +3,16 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * The home page's 3D scene, in plain WebGL: the turtle from the SCC logo swims over rings
- * of dots, and the Southern Cross on its shell glows. The artwork is cut from the logo
- * (public/hero/turtle.webp) and is only bent in 3D, never redrawn.
+ * The turtle from the SCC logo swimming in 3D, in plain WebGL, with the Southern Cross glowing on
+ * its shell. On the home page it swims over rings of dots; on other pages, in the banner painting.
+ * The artwork is cut from the logo (public/hero/turtle.webp) and is only bent in 3D, never redrawn.
  *
  * Coordinates: 1 unit = 1000 px of the artwork, centred on the shell, +y towards the head.
  */
+
+/** Where the turtle sits in a banner painting, in the painting's pixels, and its clockwise turn in degrees. */
+export type Swim = { x: number; y: number; size: number; turn: number }
+const PAINTING = { w: 1300, h: 640 }
 
 const TURTLE = { w: 0.85, h: 1.1, cx: 0.418, cy: 0.59 }
 
@@ -143,7 +147,8 @@ function build(gl: WebGLRenderingContext, v: string, f: string) {
   return { p, u: (n: string) => (n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n))) }
 }
 
-function start(canvas: HTMLCanvasElement) {
+/** The scene for the home page or, with `swim`, for the banner painting that `canvas` lies over. */
+function start(canvas: HTMLCanvasElement, swim?: Swim) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, powerPreference: 'low-power' })
   if (!gl) return
   const mesh = build(gl, MESH_V, MESH_F)
@@ -199,6 +204,7 @@ function start(canvas: HTMLCanvasElement) {
   img.src = '/hero/turtle.webp'
 
   const STILL = 2600
+  let cropX = 1, cropY = 0.6
   let W = 1, H = 1, tx = 0, ty = 0, px = 0, py = 0
   let still = true, raf = 0, visible = true, last = STILL
 
@@ -210,9 +216,26 @@ function start(canvas: HTMLCanvasElement) {
     py += (ty - py) * 0.04
     const wide = W > 900
     // Size of one artwork unit on screen, and where the turtle sits
-    const unit = wide ? Math.min(W * 0.46, 660) : Math.min(W * 0.86, 430)
-    const x = wide ? 0.755 : 0.5
-    const y = wide ? Math.min(370 / H, 0.5) : (unit * 0.62) / H + 60 / H
+    let unit = wide ? Math.min(W * 0.46, 660) : Math.min(W * 0.86, 430)
+    let x = wide ? 0.755 : 0.5
+    let y = wide ? Math.min(370 / H, 0.5) : (unit * 0.62) / H + 60 / H
+    let rx = -0.62 + Math.sin(t * 0.5) * 0.05 + py * 0.16
+    let ry = Math.sin(t * 0.37) * 0.1 + px * 0.28
+    let rz = 0.42 + Math.sin(t * 0.23) * 0.08 - px * 0.22
+    if (swim) {
+      // The painting covers the banner (object-fit), so follow its scale and crop
+      const s = Math.max(W / PAINTING.w, H / PAINTING.h)
+      const turn = (-swim.turn * Math.PI) / 180
+      const c = Math.cos(turn), n = Math.sin(turn)
+      const drift = Math.sin(t * 0.6) * 0.025
+      const [mx, my] = [0.007, 0.04 - drift]
+      unit = (swim.size / TURTLE.h) * s
+      x = ((W - PAINTING.w * s) * cropX + swim.x * s - (c * mx - n * my) * unit) / W
+      y = ((H - PAINTING.h * s) * cropY + swim.y * s + (n * mx + c * my) * unit) / H
+      rx = -0.3 + Math.sin(t * 0.5) * 0.12 + py * 0.16
+      ry = Math.sin(t * 0.37) * 0.22 + px * 0.24
+      rz = turn + Math.sin(t * 0.31) * 0.06
+    }
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -236,13 +259,11 @@ function start(canvas: HTMLCanvasElement) {
 
     gl.disable(gl.DEPTH_TEST)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    use(dots, -1.02 + py * 0.05, px * 0.05, 0)
-    attr(dots, 'aD', ringBuf, 4)
-    gl.drawArrays(gl.POINTS, 0, ring.length / 4)
-
-    const rx = -0.62 + Math.sin(t * 0.5) * 0.05 + py * 0.16
-    const ry = Math.sin(t * 0.37) * 0.1 + px * 0.28
-    const rz = 0.42 + Math.sin(t * 0.23) * 0.08 - px * 0.22
+    if (!swim) {
+      use(dots, -1.02 + py * 0.05, px * 0.05, 0)
+      attr(dots, 'aD', ringBuf, 4)
+      gl.drawArrays(gl.POINTS, 0, ring.length / 4)
+    }
     gl.enable(gl.DEPTH_TEST)
     use(mesh, rx, ry, rz)
     attr(mesh, 'aP', meshBuf, 2)
@@ -264,6 +285,7 @@ function start(canvas: HTMLCanvasElement) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
+    if (swim) [cropX, cropY] = getComputedStyle(canvas).objectPosition.split(' ').map((v) => parseFloat(v) / 100)
     draw(last)
   }
   const ro = new ResizeObserver(resize)
@@ -303,22 +325,39 @@ function start(canvas: HTMLCanvasElement) {
     for (const b of [meshBuf, indexBuf, starBuf, ringBuf]) gl.deleteBuffer(b)
     for (const o of [mesh, star, dots]) gl.deleteProgram(o.p)
     gl.deleteTexture(tex)
+    // Browsers keep only a few 3D canvases, so give this one back once its page is gone
+    setTimeout(() => !canvas.isConnected && gl.getExtension('WEBGL_lose_context')?.loseContext())
   }
 }
 
-export function Hero3DScene() {
+function TurtleCanvas({ swim }: { swim?: Swim }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (!ref.current) return
     try {
-      return start(ref.current)
+      return start(ref.current, swim)
     } catch {
-      // No WebGL: the plain navy background still works.
+      // No WebGL: the navy background, or the painted turtle, still works.
     }
-  }, [])
+  }, [swim])
+  return <canvas ref={ref} />
+}
+
+export function Hero3DScene() {
   return (
     <div className="hero-canvas" aria-hidden="true">
-      <canvas ref={ref} />
+      <TurtleCanvas />
+    </div>
+  )
+}
+
+/** A banner painting with the turtle swimming in it. The painted turtle shows until the 3D one is ready, or instead of it. */
+export function BannerScene({ painting, swim }: { painting: string; swim: Swim }) {
+  return (
+    <div className="banner-art" aria-hidden="true">
+      <img src={`/art/${painting}.svg`} alt="" />
+      <TurtleCanvas key={painting} swim={swim} />
+      <img src={`/art/${painting}-turtle.svg`} alt="" />
     </div>
   )
 }
