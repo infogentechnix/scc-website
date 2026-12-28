@@ -109,7 +109,7 @@ void main(){
   vec3 p=rot(vec3(cos(a)*r,sin(a)*r,-.5+wave));
   gl_Position=project(p);
   float d=2.6-p.z;
-  gl_PointSize=clamp(uPx*uScale*.0155*aD.w*2.6/max(d,.2),1.,18.*uPx/500.+4.);
+  gl_PointSize=clamp(uPx*uScale*.0155*aD.w*2.6/max(d,.2),uPx,4.*uPx);
   vec3 mint=vec3(.52,.91,.74), aqua=vec3(.23,.85,.72), ochre=vec3(.89,.49,.21), sand=vec3(.9,.72,.45);
   float k=mod(aD.z,9.);
   vec3 c=k<1.?ochre:k<2.?sand:k<4.?mint:k<5.?ochre:aqua;
