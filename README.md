@@ -14,6 +14,7 @@ events, news and board members.
 | Page building blocks (banner, cards, lists, forms…) | `src/blocks`, `src/components/RenderBlocks.tsx` |
 | 3D home banner (plain WebGL; artwork cut from the logo in `public/hero`) | `src/components/Hero3D.tsx` |
 | Colours, type and layout | `src/app/(frontend)/styles.css` |
+| Business cards for board members (`/admin/business-cards`, admins only) | `src/lib/businessCard.ts`, `src/components/admin/BusinessCards` |
 | Forms: membership, contact, donation receipts | `src/components/Forms.tsx`, `src/app/(frontend)/actions.ts` |
 | Content copied from the old site | `src/seed` |
 

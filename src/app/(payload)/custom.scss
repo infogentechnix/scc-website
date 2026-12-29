@@ -1,0 +1,15 @@
+/* Business cards (src/components/admin/BusinessCards) */
+.card-maker { padding-bottom: 60px; }
+.card-maker h1 { margin: 0 0 30px; }
+.card-maker__columns { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 420px); gap: 60px; align-items: start; }
+.card-maker__form { display: grid; gap: 20px; }
+.card-maker__form .field-type { margin: 0; width: 100%; }
+.card-maker__result { position: sticky; top: 90px; }
+.card-maker__card { display: block; width: 100%; margin-bottom: 20px; box-shadow: 0 0 0 1px var(--theme-elevation-150); }
+.card-maker__link { margin-top: 24px; }
+.card-maker__note { margin-block-end: 0; color: var(--theme-elevation-600); }
+.card-maker__problem { margin: 0 0 12px; color: var(--theme-error-600); }
+@media (max-width: 1100px) {
+  .card-maker__columns { grid-template-columns: minmax(0, 420px); gap: 40px; }
+  .card-maker__result { position: static; }
+}

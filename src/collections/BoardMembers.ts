@@ -24,5 +24,10 @@ export const BoardMembers: CollectionConfig = {
       defaultValue: 100,
       admin: { position: 'sidebar', description: 'Lower numbers show first.' },
     },
+    {
+      name: 'businessCard',
+      type: 'ui',
+      admin: { position: 'sidebar', components: { Field: '@/components/admin/BusinessCards/links#MemberButton' } },
+    },
   ],
 }

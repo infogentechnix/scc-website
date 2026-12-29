@@ -57,9 +57,10 @@ function distance(mask, w, h) {
 
 /**
  * One piece. `lines` are the currents, as x => y. `turtles` are { x, y, size, turn }.
+ * `discs` are round spaces left clear for the logo, as { x, y, r }.
  * With `apart`, the turtles go in a second file. With `tile`, the piece repeats sideways without a seam, and with `tile: 'both'` downwards too.
  */
-async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, tile = false, first = 0, apart = false, keep = () => true }) {
+async function draw(name, { w, h, lines = [], turtles = [], discs = [], palette = onNavy, tile = false, first = 0, apart = false, keep = () => true }) {
   const pad = tile ? 200 : 40
   const both = tile === 'both'
   const W = w + pad * 2
@@ -70,6 +71,7 @@ async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, ti
       const y = Math.round(line(x - pad) + pad)
       for (const copy of both ? [y - h, y, y + h] : [y]) if (copy >= 0 && copy < H) mask[copy * W + x] = 1
     }
+  for (const c of discs) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x - pad - c.x, y - pad - c.y) < c.r) mask[y * W + x] = 1
   let images = ''
   for (const t of turtles) {
     const pic = sharp('public/hero/turtle.webp').resize({ height: t.size }).rotate(t.turn, { background: '#0000' })
@@ -139,7 +141,7 @@ async function draw(name, { w, h, lines = [], turtles = [], palette = onNavy, ti
 
   const far = d.reduce((a, b) => Math.max(a, b), 0)
   for (let k = 0; ; k++) {
-    const level = k * GAP + (turtles.length ? 11 : GAP / 2)
+    const level = k * GAP + (turtles.length || discs.length ? 11 : GAP / 2)
     if (level > far) break
     const style = palette[(k + first) % palette.length]
     const [, size, step] = style
@@ -200,3 +202,8 @@ await draw('shore', { w: 1600, h: 300, tile: true, lines: [wave(250, 34, 1600, 1
 // Behind everything on the navy ground, and in the corner of white panels
 await draw('ground', { w: W, h: 1000, tile: 'both', palette: underNavy, lines: [wave(200, 70, W), wave(700, 70, W)] })
 await draw('wash', { w: 1000, h: 620, palette: underWhite, lines: [(x) => 660 - x * 0.5 + 40 * Math.sin(x / 120), (x) => 1000 - x * 0.35] })
+
+// Business cards (src/lib/businessCard.ts): 10 units to the millimetre, 96 x 61 mm with the 3 mm that gets trimmed off
+const card = { w: 960, h: 610 }
+await draw('card-back', { ...card, lines: [wave(640, 40, 960, 0.5), wave(-30, 40, 960, 2)], discs: [{ x: 480, y: 305, r: 172 }] })
+await draw('card-front', { ...card, palette: onWhite, turtles: [{ x: 775, y: 300, size: 235, turn: 24 }], keep: (x, y) => x > 640 + 38 * Math.sin(y / 95 + 0.4) + 0.00055 * (y - 305) ** 2 })
