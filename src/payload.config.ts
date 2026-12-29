@@ -28,6 +28,15 @@ export default buildConfig({
     avatar: 'default',
     components: {
       graphics: { Logo: '@/components/admin/Logo#Logo', Icon: '@/components/admin/Logo#Icon' },
+      afterNavLinks: ['@/components/admin/BusinessCards/links#NavLink'],
+      views: {
+        businessCards: {
+          path: '/business-cards',
+          exact: true,
+          Component: '@/components/admin/BusinessCards#BusinessCards',
+          meta: { title: 'Business cards' },
+        },
+      },
     },
   },
   collections: [
