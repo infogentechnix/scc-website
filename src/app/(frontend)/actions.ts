@@ -1,6 +1,7 @@
 'use server'
 
 import { getClient, getSettings } from '@/lib/payload'
+import { canStoreReceipts } from '@/storage/privateReceipts'
 
 export type FormState = { ok: boolean; message: string } | null
 
@@ -14,6 +15,10 @@ async function saveReceipt(fd: FormData, who: string) {
   if (!(file instanceof File) || file.size === 0) return undefined
   if (file.size > MAX_FILE) throw new Error('The receipt file is larger than 5 MB.')
   if (!/^(image\/|application\/pdf)/.test(file.type)) throw new Error('The receipt must be a picture or a PDF.')
+  if (!canStoreReceipts()) {
+    console.error('Receipt refused: RECEIPTS_BLOB_READ_WRITE_TOKEN is not set')
+    throw new Error('We cannot take receipt files at the moment. Please send the form without one and contact us.')
+  }
   const payload = await getClient()
   const doc = await payload.create({
     collection: 'receipts',
