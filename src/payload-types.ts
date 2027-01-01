@@ -77,6 +77,7 @@ export interface Config {
     'contact-messages': ContactMessage;
     donations: Donation;
     receipts: Receipt;
+    'form-attempts': FormAttempt;
     users: User;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -95,6 +96,7 @@ export interface Config {
     'contact-messages': ContactMessagesSelect<false> | ContactMessagesSelect<true>;
     donations: DonationsSelect<false> | DonationsSelect<true>;
     receipts: ReceiptsSelect<false> | ReceiptsSelect<true>;
+    'form-attempts': FormAttemptsSelect<false> | FormAttemptsSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -673,6 +675,16 @@ export interface Donation {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-attempts".
+ */
+export interface FormAttempt {
+  id: number;
+  visitor: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * People who can sign in. Admins can change everything. Editors can only change the pages and sections you give them.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -770,6 +782,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'receipts';
         value: number | Receipt;
+      } | null)
+    | ({
+        relationTo: 'form-attempts';
+        value: number | FormAttempt;
       } | null)
     | ({
         relationTo: 'users';
@@ -1234,6 +1250,15 @@ export interface ReceiptsSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-attempts_select".
+ */
+export interface FormAttemptsSelect<T extends boolean = true> {
+  visitor?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

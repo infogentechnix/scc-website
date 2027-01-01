@@ -53,10 +53,17 @@ and `npx payload migrate:create <name>` to add a database migration.
 1. Import this repository as a new Vercel project (framework: Next.js).
 2. Add a Postgres database (Neon from the Vercel Marketplace) and a Blob store to the project.
    They set `DATABASE_URL` (or `SCC_WEBSITE_DB_DATABASE_URL` with the store prefix) and `BLOB_READ_WRITE_TOKEN`.
+   Also create a second Blob store with **private** access for payment receipts. Connect it with a read-write token
+   and make sure the variable is called `RECEIPTS_BLOB_READ_WRITE_TOKEN`. Until it exists, the forms refuse receipt files.
 3. Add `PAYLOAD_SECRET` (a long random string) and `NEXT_PUBLIC_SERVER_URL` (the site's address).
 4. Deploy. The `vercel-build` script runs the database migrations, loads the old site's content
    if the database has no pages yet, then builds the site.
 5. Open `/admin` on the new site. The first account created there becomes the admin.
+
+### Moving older receipts
+
+With both Blob tokens and `DATABASE_URL` set: `npm run receipts:move` counts, `npm run receipts:move -- --copy` copies.
+Then deploy, check that receipts open in the admin, and finish with `npm run receipts:move -- --delete-public`.
 
 ## Still to do
 

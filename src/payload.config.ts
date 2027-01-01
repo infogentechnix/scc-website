@@ -8,6 +8,7 @@ import sharp from 'sharp'
 
 import { BoardMembers } from './collections/BoardMembers'
 import { Events } from './collections/Events'
+import { FormAttempts } from './collections/FormAttempts'
 import { GalleryAlbums } from './collections/GalleryAlbums'
 import { Media } from './collections/Media'
 import { Pages } from './collections/Pages'
@@ -15,6 +16,7 @@ import { Posts } from './collections/Posts'
 import { ContactMessages, Donations, MembershipApplications, Receipts } from './collections/Submissions'
 import { Users } from './collections/Users'
 import { SiteSettings } from './globals/SiteSettings'
+import { privateReceipts } from './storage/privateReceipts'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -50,6 +52,7 @@ export default buildConfig({
     ContactMessages,
     Donations,
     Receipts,
+    FormAttempts,
     Users,
   ],
   globals: [SiteSettings],
@@ -71,8 +74,9 @@ export default buildConfig({
   plugins: [
     vercelBlobStorage({
       enabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-      collections: { media: true, receipts: true },
+      collections: { media: true }, // public files only; receipts are private, see below
       token: process.env.BLOB_READ_WRITE_TOKEN,
     }),
+    privateReceipts(),
   ],
 })
