@@ -1,11 +1,14 @@
 'use server'
 
+import { headers } from 'next/headers'
+import { tooManyForms, visitorId } from '@/lib/formLimit'
 import { getClient, getSettings } from '@/lib/payload'
 import { canStoreReceipts } from '@/storage/privateReceipts'
 
 export type FormState = { ok: boolean; message: string } | null
 
 const MAX_FILE = 5 * 1024 * 1024
+const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']
 const str = (fd: FormData, k: string, max = 500) => String(fd.get(k) ?? '').trim().slice(0, max)
 const all = (fd: FormData, k: string) => fd.getAll(k).map((v) => String(v).slice(0, 80)).slice(0, 30)
 const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
@@ -14,7 +17,7 @@ async function saveReceipt(fd: FormData, who: string) {
   const file = fd.get('receipt')
   if (!(file instanceof File) || file.size === 0) return undefined
   if (file.size > MAX_FILE) throw new Error('The receipt file is larger than 5 MB.')
-  if (!/^(image\/|application\/pdf)/.test(file.type)) throw new Error('The receipt must be a picture or a PDF.')
+  if (!RECEIPT_TYPES.includes(file.type)) throw new Error('The receipt must be a photo (JPG, PNG, WebP or HEIC) or a PDF.')
   if (!canStoreReceipts()) {
     console.error('Receipt refused: RECEIPTS_BLOB_READ_WRITE_TOKEN is not set')
     throw new Error('We cannot take receipt files at the moment. Please send the form without one and contact us.')
@@ -47,10 +50,14 @@ async function notify(subject: string, lines: string[]) {
 
 const isSpam = (fd: FormData) => str(fd, 'website') !== '' // hidden field people never fill in
 
+const BUSY: FormState = { ok: false, message: 'We have received a lot of forms from your connection. Please try again in an hour, or call us.' }
+const overLimit = async () => tooManyForms(await getClient(), visitorId((await headers()).get('x-forwarded-for'), process.env.PAYLOAD_SECRET || ''))
+
 export async function submitContact(_: FormState, fd: FormData): Promise<FormState> {
   if (isSpam(fd)) return { ok: true, message: 'Thank you, your message has been sent.' }
   const name = str(fd, 'name', 120), email = str(fd, 'email', 200), message = str(fd, 'message', 5000)
   if (!name || !validEmail(email) || !message) return { ok: false, message: 'Please fill in your name, a valid email and a message.' }
+  if (await overLimit()) return BUSY
   const payload = await getClient()
   await payload.create({
     collection: 'contact-messages',
@@ -65,6 +72,7 @@ export async function submitDonation(_: FormState, fd: FormData): Promise<FormSt
   if (isSpam(fd)) return { ok: true, message: 'Thank you for your donation.' }
   const name = str(fd, 'name', 120), email = str(fd, 'email', 200)
   if (!name || !validEmail(email)) return { ok: false, message: 'Please fill in your name and a valid email.' }
+  if (await overLimit()) return BUSY
   try {
     const receipt = await saveReceipt(fd, `${name} <${email}>`)
     const payload = await getClient()
@@ -84,6 +92,7 @@ export async function submitMembership(_: FormState, fd: FormData): Promise<Form
   if (isSpam(fd)) return { ok: true, message: 'Thank you, your application has been received.' }
   const fullName = str(fd, 'fullName', 160), email = str(fd, 'email', 200)
   if (!fullName || !validEmail(email)) return { ok: false, message: 'Please fill in your full name and a valid email.' }
+  if (await overLimit()) return BUSY
   try {
     const receipt = await saveReceipt(fd, `${fullName} <${email}>`)
     const payload = await getClient()

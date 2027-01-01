@@ -11,5 +11,8 @@ export async function GET(req: Request) {
   const { user } = await payload.auth({ headers: await headers() })
   if (!user) return new Response('Please sign in to the admin first.', { status: 401 })
   ;(await draftMode()).enable()
-  redirect(path.startsWith('/') && !path.startsWith('//') ? path : '/')
+  // Only pages on this site. Browsers treat "/\\", "//" and "/.//" as the start of another site's address.
+  const target = new URL(path, url.origin)
+  const onSite = path.startsWith('/') && target.origin === url.origin && !target.pathname.startsWith('//')
+  redirect(onSite ? target.pathname + target.search : '/')
 }

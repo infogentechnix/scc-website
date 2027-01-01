@@ -8,6 +8,7 @@ import sharp from 'sharp'
 
 import { BoardMembers } from './collections/BoardMembers'
 import { Events } from './collections/Events'
+import { FormAttempts } from './collections/FormAttempts'
 import { GalleryAlbums } from './collections/GalleryAlbums'
 import { Media } from './collections/Media'
 import { Pages } from './collections/Pages'
@@ -51,6 +52,7 @@ export default buildConfig({
     ContactMessages,
     Donations,
     Receipts,
+    FormAttempts,
     Users,
   ],
   globals: [SiteSettings],
