@@ -116,11 +116,13 @@ def check_packages(root: Path, files: list[str]) -> list[Finding]:
 def check_code(root: Path, files: list[str], cfg: Config) -> list[Finding]:
     if not files:
         return []
-    cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--json", "--quiet", f"--config={HERE / 'rules.yml'}"]
+    # One job: with more, semgrep runs out of time on slow files and drops findings without saying so.
+    cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--json", "--quiet", "--jobs=1", f"--config={HERE / 'rules.yml'}"]
     cmd += [f"--config={p}" for p in SEMGREP_PACKS] + [f"--exclude={e.strip('/')}" for e in cfg.exclude] + ["."]
     out = run(cmd, root)
     try:
-        results = json.loads(out.stdout)["results"]
+        result = json.loads(out.stdout)
+        results, problems = result["results"], result["errors"]
     except (ValueError, KeyError) as e:
         raise ScanError("semgrep gave no readable result") from e
     if out.returncode not in (0, 1):
@@ -134,6 +136,9 @@ def check_code(root: Path, files: list[str], cfg: Config) -> list[Finding]:
         f = Finding("code", SEVERITY.get(r["extra"]["severity"], "medium"), r["check_id"].split(".")[-1], path,
                     r["extra"]["message"].strip().split("\n")[0], r["start"]["line"], " ".join(" ".join(lines).split()))
         found.setdefault(f.id, f)
+    for path in {p.get("path", "").removeprefix("./") for p in problems} & allowed:
+        f = Finding("code", "low", "not-fully-checked", path, "Semgrep could not read or finish all of this file, so mistakes in it may be missed.")
+        found[f.id] = f
     return list(found.values())
 
 
