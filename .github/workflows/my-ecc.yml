@@ -1,0 +1,86 @@
+# Installed by my-ecc/install.sh in infogentechnix/Claude_repo. Change it there, then install it again.
+name: MY-ECC
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 19 * * 0" # every Monday morning, Sydney time
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: my-ecc-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write # for the one comment with the result
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["main"]' || '["this change"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: pip install --quiet semgrep==1.190.0
+      - name: Scan
+        env:
+          BRANCH: ${{ matrix.branch }}
+          EVENT: ${{ github.event_name }}
+          PUBLIC: ${{ !github.event.repository.private }}
+        run: |
+          set -- --out "$RUNNER_TEMP/report.md"
+          target=.
+          if [ "$PUBLIC" = true ]; then set -- "$@" --public; fi
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git rev-parse HEAD^1)
+            git worktree add --quiet --detach "$RUNNER_TEMP/base" "$base"
+            set -- "$@" --base "$RUNNER_TEMP/base" --base-ref "$base"
+          elif [ "$BRANCH" != "this change" ]; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/target" "origin/$BRANCH"
+            target="$RUNNER_TEMP/target"
+          fi
+          python3 .github/my-ecc/scan.py "$target" "$@"
+      - name: Show the result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          [ -f "$RUNNER_TEMP/report.md" ] || exit 0
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$PR" ] && [ "$SAME_REPO" = true ] || exit 0
+          old=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- my-ecc -->")))][0].id // empty')
+          if [ -n "$old" ]; then
+            gh api --silent -X PATCH "repos/$REPO/issues/comments/$old" -F body=@"$RUNNER_TEMP/report.md"
+          else
+            gh api --silent "repos/$REPO/issues/$PR/comments" -F body=@"$RUNNER_TEMP/report.md"
+          fi
+  tests:
+    name: Project tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm ci && npm run typecheck
