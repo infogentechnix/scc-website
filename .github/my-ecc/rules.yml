@@ -1,0 +1,22 @@
+# MY-ECC's own rules, on top of the public Semgrep packs.
+rules:
+  - id: raw-error-to-visitor
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: The raw error text is sent to the visitor. It can reveal how the system works, so log it and send a plain message.
+    pattern-either:
+      - pattern: "Response.json({..., error: $E.message, ...}, ...)"
+      - pattern: "$RES.json({..., error: $E.message, ...})"
+      - pattern: "NextResponse.json({..., error: $E.message, ...}, ...)"
+  - id: secret-in-browser-variable
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A variable that starts with NEXT_PUBLIC_ is sent to every visitor, so it must not hold a secret.
+    pattern-regex: process\.env\.NEXT_PUBLIC_\w*(SECRET|SERVICE_ROLE|PRIVATE|PASSWORD)\w*
+  - id: tls-check-off
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Certificate checks are switched off, so the connection can be intercepted.
+    pattern-either:
+      - pattern: "({..., rejectUnauthorized: false, ...})"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $X
